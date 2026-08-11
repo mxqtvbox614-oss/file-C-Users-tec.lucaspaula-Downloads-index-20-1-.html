@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FTTH Calculador — Potência e Dimensionamento de Redes Ópticas</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#0b1220;
+  --bg-soft:#101a2c;
+  --panel:#141f35;
+  --panel-2:#182541;
+  --line:#243350;
+  --line-soft:#1c2941;
+  --fiber:#22d3c8;
+  --fiber-dim:#0f766e;
+  --signal:#f5a524;
+  --ok:#2fbf71;
+  --warn:#f5a524;
+  --bad:#ef4444;
+  --text:#e7edf7;
+  --text-dim:#94a3bb;
+  --text-faint:#5c6d8a;
+  --mono: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:radial-gradient(1200px 600px at 10% -10%, #142238 0%, var(--bg) 55%), var(--bg);
+  color:var(--text);
+  font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+}
+::selection{background:var(--fiber);color:#04141a;}
+a{color:var(--fiber);}
+
+/* ---------- layout shell ---------- */
+#app{display:flex;min-height:100vh;}
+.sidebar{
+  width:250px;flex-shrink:0;background:var(--bg-soft);
+  border-right:1px solid var(--line);
+  display:flex;flex-direction:column;
+  position:sticky;top:0;height:100vh;overflow-y:auto;
+}
+.brand{padding:22px 20px 16px;border-bottom:1px solid var(--line-soft);}
+.brand-mark{display:flex;align-items:center;gap:10px;}
+.brand-dot{width:10px;height:10px;border-radius:50%;background:var(--fiber);box-shadow:0 0 10px var(--fiber);flex-shrink:0;}
+.brand h1{font-size:17px;font-weight:800;letter-spacing:.03em;margin:0;color:#fff;}
+.brand p{margin:4px 0 0;font-size:11.5px;color:var(--text-dim);line-height:1.4;}
+
+nav{padding:14px 10px;flex:1;}
+.nav-item{
+  display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:9px;
+  color:var(--text-dim);text-decoration:none;font-size:13.5px;font-weight:600;
+  cursor:pointer;margin-bottom:2px;border:1px solid transparent;transition:.12s;
+}
+.nav-item:hover{background:var(--panel);color:var(--text);}
+.nav-item.active{background:linear-gradient(90deg,rgba(34,211,200,.14),rgba(34,211,200,.02));color:var(--fiber);border-color:rgba(34,211,200,.25);}
+.nav-item .ic{width:17px;text-align:center;font-size:14px;}
+.nav-foot{padding:14px 20px;border-top:1px solid var(--line-soft);font-size:10.5px;color:var(--text-faint);}
+
+.main{flex:1;min-width:0;}
+.topbar{
+  position:sticky;top:0;z-index:20;background:rgba(11,18,32,.85);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);padding:14px 26px;display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.topbar h2{margin:0;font-size:16px;font-weight:700;}
+.topbar .sub{font-size:12px;color:var(--text-dim);margin-top:2px;}
+.menu-btn{display:none;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;cursor:pointer;}
+.content{padding:24px 26px 60px;max-width:1280px;}
+
+/* ---------- generic ---------- */
+.grid{display:grid;gap:16px;}
+.g2{grid-template-columns:1fr 1fr;}
+.g3{grid-template-columns:repeat(3,1fr);}
+.g4{grid-template-columns:repeat(4,1fr);}
+@media(max-width:900px){.g2,.g3,.g4{grid-template-columns:1fr;}}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;}
+.card h3{margin:0 0 14px;font-size:13.5px;font-weight:700;color:var(--text);letter-spacing:.02em;display:flex;align-items:center;gap:8px;}
+.card h3 .tag{margin-left:auto;font-size:10px;font-weight:700;color:var(--fiber);background:rgba(34,211,200,.1);padding:3px 8px;border-radius:20px;text-transform:uppercase;letter-spacing:.05em;}
+.hint{font-size:11.5px;color:var(--text-faint);margin-top:4px;line-height:1.5;}
+
+label{display:block;font-size:11.5px;font-weight:600;color:var(--text-dim);margin-bottom:5px;text-transform:uppercase;letter-spacing:.03em;}
+input[type=number],input[type=text],input[type=date],select{
+  width:100%;background:var(--bg-soft);border:1px solid var(--line);color:var(--text);
+  padding:9px 10px;border-radius:8px;font-size:14px;font-family:inherit;outline:none;transition:.12s;
+}
+input:focus,select:focus{border-color:var(--fiber);box-shadow:0 0 0 3px rgba(34,211,200,.12);}
+.field{margin-bottom:12px;}
+.row{display:flex;gap:10px;}
+.row>*{flex:1;}
+
+button{font-family:inherit;cursor:pointer;}
+.btn{
+  background:var(--panel-2);border:1px solid var(--line);color:var(--text);
+  padding:9px 15px;border-radius:9px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:7px;transition:.12s;
+}
+.btn:hover{border-color:var(--fiber);color:var(--fiber);}
+.btn-primary{background:linear-gradient(135deg,var(--fiber),#0aa89c);color:#04141a;border:none;font-weight:800;}
+.btn-primary:hover{filter:brightness(1.08);color:#04141a;}
+.btn-danger{color:#fda4a4;}
+.btn-danger:hover{border-color:var(--bad);color:var(--bad);}
+.btn-sm{padding:6px 10px;font-size:12px;}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;}
+
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-faint);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--line);}
+td{padding:9px 10px;border-bottom:1px solid var(--line-soft);}
+tr:last-child td{border-bottom:none;}
+td.num,th.num{text-align:right;font-family:var(--mono);}
+tfoot td{font-weight:800;border-top:2px solid var(--line);color:#fff;}
+
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;font-size:11.5px;font-weight:700;}
+.pill.ok{background:rgba(47,191,113,.15);color:var(--ok);}
+.pill.warn{background:rgba(245,165,36,.15);color:var(--warn);}
+.pill.bad{background:rgba(239,68,68,.15);color:var(--bad);}
+
+.stat{background:var(--bg-soft);border:1px solid var(--line);border-radius:12px;padding:14px 16px;}
+.stat .l{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-faint);font-weight:700;margin-bottom:6px;}
+.stat .v{font-family:var(--mono);font-size:24px;font-weight:800;color:#fff;}
+.stat .v small{font-size:13px;font-weight:600;color:var(--text-dim);}
+
+.status-panel{border-radius:14px;padding:20px 22px;border:1px solid var(--line);}
+.status-panel.ok{background:linear-gradient(135deg,rgba(47,191,113,.10),rgba(47,191,113,.02));border-color:rgba(47,191,113,.3);}
+.status-panel.warn{background:linear-gradient(135deg,rgba(245,165,36,.10),rgba(245,165,36,.02));border-color:rgba(245,165,36,.3);}
+.status-panel.bad{background:linear-gradient(135deg,rgba(239,68,68,.10),rgba(239,68,68,.02));border-color:rgba(239,68,68,.3);}
+.status-panel .st-title{font-size:15px;font-weight:800;margin-bottom:4px;}
+.status-panel.ok .st-title{color:var(--ok);}
+.status-panel.warn .st-title{color:var(--warn);}
+.status-panel.bad .st-title{color:var(--bad);}
+.status-panel .st-desc{font-size:12.5px;color:var(--text-dim);}
+
+.dash-card{
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;cursor:pointer;transition:.15s;
+  display:flex;flex-direction:column;gap:8px;
+}
+.dash-card:hover{border-color:var(--fiber);transform:translateY(-2px);box-shadow:0 10px 30px -12px rgba(34,211,200,.25);}
+.dash-card .ic{font-size:22px;}
+.dash-card h4{margin:0;font-size:14.5px;font-weight:700;}
+.dash-card p{margin:0;font-size:12px;color:var(--text-dim);line-height:1.5;}
+
+.section-title{font-size:11px;font-weight:800;color:var(--text-faint);text-transform:uppercase;letter-spacing:.06em;margin:22px 0 10px;}
+.section-title:first-child{margin-top:0;}
+
+.tree{font-family:var(--mono);font-size:12.5px;line-height:1.9;color:var(--text-dim);white-space:pre;overflow-x:auto;}
+.badge-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;}
+
+.output-node{border:1px solid var(--line);border-radius:12px;margin-bottom:12px;background:var(--bg-soft);}
+.output-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line-soft);}
+.output-head .name{font-weight:700;font-size:13.5px;}
+.output-body{padding:14px 16px;}
+
+.empty{text-align:center;padding:50px 20px;color:var(--text-faint);}
+.empty .ic{font-size:34px;margin-bottom:10px;}
+
+.toast{position:fixed;bottom:20px;right:20px;background:var(--panel);border:1px solid var(--fiber);color:var(--text);padding:12px 18px;border-radius:10px;font-size:13px;font-weight:600;z-index:999;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:slidein .2s;}
+@keyframes slidein{from{transform:translateY(10px);opacity:0}to{transform:translateY(0);opacity:1}}
+
+/* mobile */
+.overlay{display:none;}
+@media(max-width:880px){
+  .sidebar{position:fixed;left:-270px;top:0;z-index:50;transition:left .2s;box-shadow:0 0 40px rgba(0,0,0,.5);}
+  .sidebar.open{left:0;}
+  .menu-btn{display:block;}
+  .content{padding:18px 14px 60px;}
+  .overlay.open{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:40;}
+}
+@media print{
+  #app{display:none !important;}
+  .print-report{display:block !important;}
+  body{background:#fff;color:#000;}
+}
+.print-report{display:none;}
+.print-report{padding:30px 40px;color:#111;font-family:'Inter','Segoe UI',system-ui,sans-serif;}
+.print-report h1{font-size:20px;margin:0 0 2px;letter-spacing:.02em;}
+.print-report .pr-sub{font-size:12px;color:#444;margin:0 0 2px;}
+.print-report .pr-date{font-size:11px;color:#666;margin:0 0 18px;}
+.print-report h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #999;padding-bottom:5px;margin:22px 0 10px;}
+.print-report table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:6px;}
+.print-report th{text-align:left;font-size:10px;text-transform:uppercase;color:#555;padding:5px 6px;border-bottom:1px solid #999;}
+.print-report td{padding:5px 6px;border-bottom:1px solid #ddd;}
+.print-report td.num,.print-report th.num{text-align:right;}
+.print-report .pr-status{display:inline-block;padding:3px 9px;border-radius:12px;font-size:11px;font-weight:700;border:1px solid #999;}
+.print-report .pr-block{margin-bottom:4px;font-size:12.5px;}
+.print-report .pr-cto{border:1px solid #ccc;border-radius:6px;padding:10px 12px;margin-bottom:10px;}
+.print-report .pr-cto h3{font-size:12.5px;margin:0 0 6px;}
+</style>
+</head>
+<body>
+<div class="print-report" id="printReport"></div>
+<div id="app">
+  <div class="overlay" id="overlay" onclick="toggleMenu(false)"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><span class="brand-dot"></span><h1>FTTH CALCULADOR</h1></div>
+      <p>Calculadora de Potência e Dimensionamento de Redes Ópticas</p>
+    </div>
+    <nav id="nav"></nav>
+    <div class="nav-foot">v1.0 · 100% local · sem servidor<br>Dados salvos no seu navegador</div>
+  </aside>
+  <div class="main">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-btn" onclick="toggleMenu()">☰</button>
+        <div><h2 id="pageTitle">Dashboard</h2><div class="sub" id="pageSub">Visão geral da plataforma</div></div>
+      </div>
+    </div>
+    <div class="content" id="content"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   FTTH CALCULADOR — lógica central
+   Baseado na planilha original "CALCULO DE POTÊNCIA REDE
+   BALANCEADA FTTH". Toda a lógica de perdas e o cálculo de
+   verificação original da planilha (colunas E12/E13) foram
+   preservados em calcSpreadsheetCheck().
+   ========================================================= */
+
+const DIVISOES_PRIMARIO = ["1/99","2/98","5/95","10/90","15/85","20/80","25/75","30/70","35/65","40/60","45/55","50/50","UC"];
+
+function defaultPerdaPrimario(){
+  // Valores de fábrica dos splitters primários desbalanceados (conforme tabela do fabricante).
+  const tabela = {
+    "1/99":  {p1:20.50, p2:0.16},
+    "2/98":  {p1:18.00, p2:0.16},
+    "5/95":  {p1:13.70, p2:0.36},
+    "10/90": {p1:10.50, p2:0.55},
+    "15/85": {p1:8.07,  p2:0.85},
+    "20/80": {p1:7.30,  p2:1.04},
+    "25/75": {p1:6.40,  p2:1.40},
+    "30/70": {p1:5.30,  p2:1.20},
+    "35/65": {p1:4.80,  p2:2.05},
+    "40/60": {p1:4.30,  p2:2.40},
+    "45/55": {p1:3.70,  p2:2.80},
+    "50/50": {p1:3.70,  p2:3.70},
+    "UC":    {p1:0,     p2:0}
+  };
+  const o = {};
+  DIVISOES_PRIMARIO.forEach(d=>{ o[d] = tabela[d] || {p1:0,p2:0}; });
+  return o;
+}
+
+const DEFAULT_PARAMS = {
+  att1310: 0.35, att1490: 0.25, att1550: 0.22,
+  lossConector: 0.30, lossFusao: 0.03, lossMecanica: 0.30,
+  splitters: {"1x2":3.5, "1x4":7.5, "1x8":10.5, "1x16":13.5, "1x32":17.5, "1x64":20.5},
+  txOLT: 6.0, rxONUtx: 2.49,
+  sensONUmin: -28, sensONUmax: -8,
+  margemSeguranca: 3,
+  limiteDownOK: 24, limiteDownWarn: 26,
+  limiteUpOK: 24, limiteUpWarn: 26,
+  perdaPrimario: defaultPerdaPrimario()
+};
+
+function loadParams(){
+  const raw = localStorage.getItem('ftth_params');
+  if(!raw) return JSON.parse(JSON.stringify(DEFAULT_PARAMS));
+  try{
+    const p = JSON.parse(raw);
+    const mergedPerda = Object.assign({}, DEFAULT_PARAMS.perdaPrimario, p.perdaPrimario||{});
+    DIVISOES_PRIMARIO.forEach(d=>{ mergedPerda[d] = Object.assign({p1:0,p2:0}, mergedPerda[d]||{}); });
+    return Object.assign(JSON.parse(JSON.stringify(DEFAULT_PARAMS)), p, {splitters:Object.assign({}, DEFAULT_PARAMS.splitters, p.splitters||{}), perdaPrimario: mergedPerda});
+  }catch(e){ return JSON.parse(JSON.stringify(DEFAULT_PARAMS)); }
+}
+function saveParams(p){ localStorage.setItem('ftth_params', JSON.stringify(p)); }
+let PARAMS = loadParams();
+
+function loadHistory(){ try{return JSON.parse(localStorage.getItem('ftth_history')||'[]');}catch(e){return [];} }
+function saveHistory(h){ localStorage.setItem('ftth_history', JSON.stringify(h)); }
+
+function fmt(n, d=2){ if(n===null||n===undefined||isNaN(n)) return '—'; return Number(n).toFixed(d).replace('.',','); }
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function toast(msg){
+  const t=document.createElement('div'); t.className='toast'; t.textContent=msg;
+  document.body.appendChild(t); setTimeout(()=>t.remove(),2600);
+}
+
+/* ---- núcleo de cálculo (sem arredondamento interno) ---- */
+function attForWavelength(wl){
+  return wl==='1310' ? PARAMS.att1310 : wl==='1490' ? PARAMS.att1490 : PARAMS.att1550;
+}
+
+// Cálculo padrão de orçamento óptico (engenharia GPON): Prx = Ptx - perdas totais
+function calcBudget(inputs){
+  const { conectores=0, fusoes=0, mecanicas=0, sp2=0, sp4=0, sp8=0, sp16=0, sp32=0, sp64=0, distanciaKm=0, wavelength='1490', txOLT=PARAMS.txOLT, rxONUtx=PARAMS.rxONUtx } = inputs;
+
+  const items = [
+    {nome:'Conectores', qtd:conectores, unit:PARAMS.lossConector},
+    {nome:'Emendas por Fusão', qtd:fusoes, unit:PARAMS.lossFusao},
+    {nome:'Emendas Mecânicas', qtd:mecanicas, unit:PARAMS.lossMecanica},
+    {nome:'Splitter 1x2', qtd:sp2, unit:PARAMS.splitters['1x2']},
+    {nome:'Splitter 1x4', qtd:sp4, unit:PARAMS.splitters['1x4']},
+    {nome:'Splitter 1x8', qtd:sp8, unit:PARAMS.splitters['1x8']},
+    {nome:'Splitter 1x16', qtd:sp16, unit:PARAMS.splitters['1x16']},
+    {nome:'Splitter 1x32', qtd:sp32, unit:PARAMS.splitters['1x32']},
+    {nome:'Splitter 1x64', qtd:sp64, unit:PARAMS.splitters['1x64']},
+  ].map(i=>({...i, total:i.qtd*i.unit}));
+
+  const componentLoss = items.reduce((s,i)=>s+i.total,0);
+  const fiberLoss = distanciaKm * attForWavelength(wavelength);
+  const totalLoss = componentLoss + fiberLoss;
+
+  const potenciaONU = txOLT - totalLoss;               // downstream OLT->ONU
+  const potenciaOLTrx = rxONUtx - totalLoss;            // upstream ONU->OLT
+
+  const margemMin = potenciaONU - PARAMS.sensONUmin;    // margem acima da sensibilidade mínima
+  const margemMax = PARAMS.sensONUmax - potenciaONU;    // margem abaixo da potência máxima admitida
+
+  let status = 'ok', statusText='DENTRO DO LIMITE', statusDesc='Potência óptica dentro da margem configurada.';
+  if(potenciaONU < PARAMS.sensONUmin || potenciaONU > PARAMS.sensONUmax){
+    status='bad'; statusText='FORA DO LIMITE'; statusDesc='Potência recebida na ONU está fora da faixa de sensibilidade configurada.';
+  } else if(margemMin < PARAMS.margemSeguranca || margemMax < PARAMS.margemSeguranca){
+    status='warn'; statusText='ATENÇÃO'; statusDesc='Potência dentro da faixa, porém com margem de segurança reduzida.';
+  }
+
+  return { items, componentLoss, fiberLoss, totalLoss, potenciaONU, potenciaOLTrx, margemMin, margemMax, status, statusText, statusDesc, wavelength, distanciaKm, txOLT, rxONUtx };
+}
+
+// Verificação conforme fórmula ORIGINAL da planilha (colunas E12 / E13)
+// Downstream (E12) = SOMA(perdas componentes) + (perda_fibra_1490 - TX_OLT)
+// Upstream   (E13) = SOMA(perdas componentes) + (perda_fibra_1310 - RX_ONU)
+function calcSpreadsheetCheck(inputs){
+  const { conectores=0, fusoes=0, mecanicas=0, sp2=0, sp4=0, sp8=0, sp16=0, distanciaKm=0, txOLT=PARAMS.txOLT, rxONUtx=PARAMS.rxONUtx } = inputs;
+  const componentLoss = conectores*PARAMS.lossConector + fusoes*PARAMS.lossFusao + mecanicas*PARAMS.lossMecanica
+    + sp2*PARAMS.splitters['1x2'] + sp4*PARAMS.splitters['1x4'] + sp8*PARAMS.splitters['1x8'] + sp16*PARAMS.splitters['1x16'];
+  const fiber1310 = distanciaKm*PARAMS.att1310;
+  const fiber1490 = distanciaKm*PARAMS.att1490;
+  const E12 = componentLoss + (fiber1490 - txOLT);   // downstream
+  const E13 = componentLoss + (fiber1310 - rxONUtx); // upstream
+  const statusOf = (v, ok, warn) => v<=ok ? 'ok' : (v<=warn ? 'warn' : 'bad');
+  return {
+    componentLoss, fiber1310, fiber1490, E12, E13,
+    statusDown: statusOf(E12, PARAMS.limiteDownOK, PARAMS.limiteDownWarn),
+    statusUp: statusOf(E13, PARAMS.limiteUpOK, PARAMS.limiteUpWarn)
+  };
+}
+
+function statusLabel(s){ return s==='ok' ? '✔ OK' : s==='warn' ? '⚠ Atenção' : '❌ Excesso'; }
+function statusPill(s){ return `<span class="pill ${s}">${s==='ok'?'🟢':s==='warn'?'🟡':'🔴'} ${statusLabel(s)}</span>`; }
+
+/* =========================================================
+   ROTEAMENTO / UI
+   ========================================================= */
+const NAV = [
+  {id:'dashboard', ic:'🏠', label:'Dashboard'},
+  {id:'balanceada', ic:'⚖️', label:'Rede Balanceada'},
+  {id:'desbalanceada', ic:'🌳', label:'Rede Desbalanceada'},
+  {id:'orcamento', ic:'📊', label:'Orçamento Óptico'},
+  {id:'splitters', ic:'🔀', label:'Splitters'},
+  {id:'parametros', ic:'⚙️', label:'Parâmetros'},
+  {id:'historico', ic:'🕘', label:'Histórico de Cálculos'},
+  {id:'sobre', ic:'ℹ️', label:'Sobre'},
+];
+let CURRENT = 'dashboard';
+
+function renderNav(){
+  document.getElementById('nav').innerHTML = NAV.map(n=>`
+    <div class="nav-item ${CURRENT===n.id?'active':''}" onclick="goTo('${n.id}')">
+      <span class="ic">${n.ic}</span><span>${n.label}</span>
+    </div>`).join('');
+}
+function toggleMenu(force){
+  const sb=document.getElementById('sidebar'), ov=document.getElementById('overlay');
+  const open = force!==undefined ? force : !sb.classList.contains('open');
+  sb.classList.toggle('open', open); ov.classList.toggle('open', open);
+}
+function goTo(id){
+  CURRENT = id; renderNav(); toggleMenu(false);
+  const titles = {dashboard:['Dashboard','Visão geral da plataforma'], balanceada:['Rede Balanceada','Cálculo de potência para redes com splitters balanceados'], desbalanceada:['Rede Desbalanceada','Topologia em árvore com múltiplas saídas e caminhos'], orcamento:['Orçamento Óptico','Resumo de potência TX, perdas e margem disponível'], splitters:['Splitters','Valores de inserção por tipo de splitter'], parametros:['Parâmetros do Sistema','Configuração central de todos os valores técnicos'], historico:['Histórico de Cálculos','Projetos salvos localmente no navegador'], sobre:['Sobre','Informações da ferramenta']};
+  document.getElementById('pageTitle').textContent = titles[id][0];
+  document.getElementById('pageSub').textContent = titles[id][1];
+  render();
+}
+
+function render(){
+  const c = document.getElementById('content');
+  if(CURRENT==='dashboard') return renderDashboard(c);
+  if(CURRENT==='balanceada') return renderBalanceada(c);
+  if(CURRENT==='desbalanceada') return renderDesbalanceada(c);
+  if(CURRENT==='orcamento') return renderOrcamento(c);
+  if(CURRENT==='splitters') return renderSplitters(c);
+  if(CURRENT==='parametros') return renderParametros(c);
+  if(CURRENT==='historico') return renderHistorico(c);
+  if(CURRENT==='sobre') return renderSobre(c);
+}
+
+/* ---------------- DASHBOARD ---------------- */
+function renderDashboard(c){
+  const hist = loadHistory();
+  c.innerHTML = `
+    <div class="grid g4" style="margin-bottom:22px;">
+      <div class="stat"><div class="l">Projetos salvos</div><div class="v">${hist.length}</div></div>
+      <div class="stat"><div class="l">TX OLT padrão</div><div class="v">${fmt(PARAMS.txOLT,2)}<small> dBm</small></div></div>
+      <div class="stat"><div class="l">Sensibilidade ONU</div><div class="v">${fmt(PARAMS.sensONUmin,1)}<small> dBm</small></div></div>
+      <div class="stat"><div class="l">Margem de segurança</div><div class="v">${fmt(PARAMS.margemSeguranca,1)}<small> dB</small></div></div>
+    </div>
+    <div class="section-title">Ferramentas</div>
+    <div class="grid g3">
+      <div class="dash-card" onclick="goTo('balanceada')"><div class="ic">⚖️</div><h4>Calculadora Balanceada</h4><p>Perdas de conectores, fusões e splitters + distância da fibra em 1310/1490/1550 nm.</p></div>
+      <div class="dash-card" onclick="goTo('desbalanceada')"><div class="ic">🌳</div><h4>Calculadora Desbalanceada</h4><p>Monte a árvore da rede com múltiplos splitters e saídas, cada uma com seu próprio cálculo.</p></div>
+      <div class="dash-card" onclick="goTo('orcamento')"><div class="ic">📊</div><h4>Orçamento Óptico</h4><p>Resumo consolidado: TX, perdas, RX, potência mín/máx e margem disponível.</p></div>
+      <div class="dash-card" onclick="goTo('historico')"><div class="ic">🕘</div><h4>Histórico</h4><p>Abra, edite, duplique ou exclua cálculos salvos anteriormente.</p></div>
+      <div class="dash-card" onclick="goTo('parametros')"><div class="ic">⚙️</div><h4>Parâmetros</h4><p>Centralize atenuação de fibra, perdas de componentes e limites de potência.</p></div>
+      <div class="dash-card" onclick="goTo('splitters')"><div class="ic">🔀</div><h4>Splitters</h4><p>Tabela de perdas de inserção por tipo de splitter, editável.</p></div>
+    </div>
+  `;
+}
+
+/* ---------------- REDE BALANCEADA ---------------- */
+let balState = { conectores:4, fusoes:4, mecanicas:2, sp2:0, sp4:0, sp8:2, sp16:0, distanciaKm:12, wavelength:'1490' };
+
+function renderBalanceada(c){
+  const s = balState;
+  const budget = calcBudget({...s, txOLT:PARAMS.txOLT, rxONUtx:PARAMS.rxONUtx});
+  const check = calcSpreadsheetCheck({...s, txOLT:PARAMS.txOLT, rxONUtx:PARAMS.rxONUtx});
+
+  c.innerHTML = `
+  <div class="grid g2">
+    <div class="card">
+      <h3>🔧 Elementos Passivos</h3>
+      <div class="row"><div class="field"><label>Conectores</label><input type="number" min="0" id="b_conectores" value="${s.conectores}"></div>
+      <div class="field"><label>Emendas por fusão</label><input type="number" min="0" id="b_fusoes" value="${s.fusoes}"></div></div>
+      <div class="row"><div class="field"><label>Emendas mecânicas</label><input type="number" min="0" id="b_mecanicas" value="${s.mecanicas}"></div>
+      <div class="field"><label>Distância da fibra (km)</label><input type="number" min="0" step="0.01" id="b_dist" value="${s.distanciaKm}"></div></div>
+      <div class="row"><div class="field"><label>Splitter 1x2</label><input type="number" min="0" id="b_sp2" value="${s.sp2}"></div>
+      <div class="field"><label>Splitter 1x4</label><input type="number" min="0" id="b_sp4" value="${s.sp4}"></div></div>
+      <div class="row"><div class="field"><label>Splitter 1x8</label><input type="number" min="0" id="b_sp8" value="${s.sp8}"></div>
+      <div class="field"><label>Splitter 1x16</label><input type="number" min="0" id="b_sp16" value="${s.sp16}"></div></div>
+      <div class="field"><label>Comprimento de onda (downstream)</label>
+        <select id="b_wl"><option value="1310" ${s.wavelength==='1310'?'selected':''}>1310 nm</option><option value="1490" ${s.wavelength==='1490'?'selected':''}>1490 nm</option><option value="1550" ${s.wavelength==='1550'?'selected':''}>1550 nm</option></select>
+      </div>
+      <div class="hint">Valores unitários de perda vêm de Parâmetros / Splitters. TX OLT = ${fmt(PARAMS.txOLT,2)} dBm · RX(TX) ONU = ${fmt(PARAMS.rxONUtx,2)} dBm.</div>
+      <div class="btn-row"><button class="btn btn-primary" onclick="updateBalanceada()">Calcular</button><button class="btn" onclick="salvarHistorico('balanceada')">💾 Salvar no histórico</button><button class="btn" onclick="gerarRelatorioPDF('balanceada')">📄 Exportar PDF</button></div>
+    </div>
+
+    <div class="card status-panel ${budget.status}">
+      <div class="st-title">STATUS: ${budget.statusText}</div>
+      <div class="st-desc">${budget.statusDesc}</div>
+      <div class="grid g3" style="margin-top:16px;">
+        <div class="stat"><div class="l">Potência ONU (downstream)</div><div class="v">${fmt(budget.potenciaONU)}<small> dBm</small></div></div>
+        <div class="stat"><div class="l">Perda total da rede</div><div class="v">${fmt(budget.totalLoss)}<small> dB</small></div></div>
+        <div class="stat"><div class="l">Margem óptica</div><div class="v">${fmt(Math.min(budget.margemMin,budget.margemMax))}<small> dB</small></div></div>
+      </div>
+      <div class="hint" style="margin-top:12px;">Upstream (ONU→OLT) recebido na OLT: <b style="color:#fff">${fmt(budget.potenciaOLTrx)} dBm</b></div>
+    </div>
+  </div>
+
+  <div class="section-title">Perdas detalhadas</div>
+  <div class="card">
+    <table>
+      <thead><tr><th>Elemento</th><th>Unidade</th><th class="num">Perda Unitária</th><th class="num">Quantidade</th><th class="num">Perda Total</th></tr></thead>
+      <tbody>
+        ${budget.items.filter(i=>i.qtd>0).map(i=>`<tr><td>${i.nome}</td><td>un.</td><td class="num">${fmt(i.unit)} dB</td><td class="num">${i.qtd}</td><td class="num">${fmt(i.total)} dB</td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--text-faint);text-align:center;">Nenhum componente informado</td></tr>'}
+        <tr><td>Fibra óptica (${budget.wavelength} nm)</td><td>km</td><td class="num">${fmt(attForWavelength(budget.wavelength))} dB/km</td><td class="num">${fmt(s.distanciaKm)}</td><td class="num">${fmt(budget.fiberLoss)} dB</td></tr>
+      </tbody>
+      <tfoot><tr><td colspan="4">Perda total</td><td class="num">${fmt(budget.totalLoss)} dB</td></tr></tfoot>
+    </table>
+  </div>
+
+  <div class="section-title">Verificação conforme fórmula original da planilha</div>
+  <div class="card">
+    <p class="hint" style="margin-top:0;">Reproduz exatamente as fórmulas E12/E13 da planilha original: soma das perdas de componentes somada à diferença entre a perda de fibra e a potência de referência (TX no downstream, RX no upstream). Limites configuráveis em Parâmetros.</p>
+    <div class="grid g2">
+      <div class="stat"><div class="l">Downstream (E12)</div><div class="v">${fmt(check.E12)}<small> dB</small></div><div style="margin-top:8px;">${statusPill(check.statusDown)}</div></div>
+      <div class="stat"><div class="l">Upstream (E13)</div><div class="v">${fmt(check.E13)}<small> dB</small></div><div style="margin-top:8px;">${statusPill(check.statusUp)}</div></div>
+    </div>
+  </div>
+  `;
+}
+function readBal(){
+  const g=id=>parseFloat(document.getElementById(id).value)||0;
+  balState = {
+    conectores:g('b_conectores'), fusoes:g('b_fusoes'), mecanicas:g('b_mecanicas'),
+    sp2:g('b_sp2'), sp4:g('b_sp4'), sp8:g('b_sp8'), sp16:g('b_sp16'),
+    distanciaKm:g('b_dist'), wavelength:document.getElementById('b_wl').value
+  };
+}
+function updateBalanceada(){ readBal(); renderBalanceada(document.getElementById('content')); }
+
+/* ---------------- REDE DESBALANCEADA EM CASCATA ---------------- */
+// Arquitetura real: OLT -> [trecho] -> CTO 01 (splitter primário desbalanceado:
+//   saída TAP -> splitter secundário -> atende a CTO 01;
+//   saída PASS-THROUGH -> segue, via novo trecho, para o splitter primário da CTO 02) -> CTO 02 -> ...
+// O cálculo é acumulativo: a potência que entra no splitter primário de uma CTO é a que
+// sobrou do PASS-THROUGH da CTO anterior, menos a perda do trecho até ela. Nenhuma CTO é
+// calculada como se estivesse ligada diretamente à OLT (exceto a primeira).
+
+function newCtoNode(nome){
+  return {
+    id:uid(), nome:nome||'CTO',
+    distanciaKm:2.0, conectores:2, fusoes:2, mecanicas:0,   // trecho até esta CTO (a partir do ponto anterior)
+    divisaoPrimario:'20/80', splitterSecundario:'1x8'
+  };
+}
+
+let unbState = null;
+function initUnbState(){
+  unbState = { ctos: [ newCtoNode('CTO 01'), newCtoNode('CTO 02') ] };
+}
+if(!unbState) initUnbState();
+
+function divisaoPercentuais(divisao){
+  if(divisao==='UC') return [null,null];
+  const [a,b] = divisao.split('/').map(Number);
+  return [a,b];
+}
+
+// Calcula a cascata inteira em sequência, acumulando a potência de PASS-THROUGH de uma CTO para a próxima.
+function calcCascata(ctos){
+  const resultados = [];
+  let potenciaEntrada = PARAMS.txOLT; // dBm disponíveis na saída da OLT / do trecho anterior
+
+  for(const cto of ctos){
+    const trechoLoss = cto.distanciaKm*PARAMS.att1490 + cto.conectores*PARAMS.lossConector + cto.fusoes*PARAMS.lossFusao + cto.mecanicas*PARAMS.lossMecanica;
+    const potenciaNoSplitterPrimario = potenciaEntrada - trechoLoss;
+
+    const pd = PARAMS.perdaPrimario[cto.divisaoPrimario] || {p1:0,p2:0};
+    const perdaTAP = pd.p1||0;
+    const perdaPassThrough = pd.p2||0;
+    const perdaSecundario = PARAMS.splitters[cto.splitterSecundario] || 0;
+
+    const potenciaNaCTO = potenciaNoSplitterPrimario - perdaTAP - perdaSecundario;
+    const potenciaContinuacao = potenciaNoSplitterPrimario - perdaPassThrough;
+
+    const perdaTotalAcumulada = PARAMS.txOLT - potenciaNaCTO;
+    const margemMin = potenciaNaCTO - PARAMS.sensONUmin;
+    const margemMax = PARAMS.sensONUmax - potenciaNaCTO;
+    let status='ok', statusText='DENTRO DO LIMITE', statusDesc='Potência óptica dentro da margem configurada.';
+    if(potenciaNaCTO < PARAMS.sensONUmin || potenciaNaCTO > PARAMS.sensONUmax){
+      status='bad'; statusText='FORA DO LIMITE'; statusDesc='Potência fora da faixa de sensibilidade da ONU.';
+    } else if(margemMin < PARAMS.margemSeguranca || margemMax < PARAMS.margemSeguranca){
+      status='warn'; statusText='ATENÇÃO'; statusDesc='Dentro da faixa, porém com margem de segurança reduzida.';
+    }
+
+    resultados.push({
+      cto, trechoLoss, potenciaNoSplitterPrimario, perdaTAP, perdaPassThrough, perdaSecundario,
+      potenciaNaCTO, potenciaContinuacao, perdaTotalAcumulada, margemMin, margemMax,
+      status, statusText, statusDesc, potenciaEntradaTrecho: potenciaEntrada
+    });
+
+    potenciaEntrada = potenciaContinuacao; // o que sobra segue (PASS-THROUGH) para a próxima CTO
+  }
+  return resultados;
+}
+
+function renderDesbalanceada(c){
+  const resultados = calcCascata(unbState.ctos);
+
+  const treeLines = resultados.map((r,i)=>{
+    const [p1,p2] = divisaoPercentuais(r.cto.divisaoPrimario);
+    const isUC = r.cto.divisaoPrimario==='UC';
+    const indent = '  '.repeat(i);
+    const tapPct = isUC ? 'UC' : fmt(p1,0)+'%';
+    const passPct = isUC ? 'UC' : fmt(p2,0)+'%';
+    return `${indent}${i===0?'OLT ──►':'      └─►'} [${r.cto.divisaoPrimario}] ${r.cto.nome}
+${indent}         ├── TAP ${tapPct} ──► ${r.cto.splitterSecundario} ──► ${r.cto.nome} (${fmt(r.potenciaNaCTO)} dBm)
+${indent}         └── PASS-THROUGH ${passPct} ──► ${fmt(r.potenciaContinuacao)} dBm ${i===resultados.length-1?'(fim da cascata)':'──► próxima CTO'}`;
+  }).join('\n');
+
+  const ctoCard = (r, idx) => {
+    const cto = r.cto;
+    const [p1,p2] = divisaoPercentuais(cto.divisaoPrimario);
+    const isUC = cto.divisaoPrimario==='UC';
+    return `
+    <div class="output-node">
+      <div class="output-head">
+        <div class="name">${cto.nome}</div>
+        ${statusPill(r.status)}
+      </div>
+      <div class="output-body">
+        <div class="section-title" style="margin-top:0;">Trecho até esta CTO</div>
+        <div class="grid g4">
+          <div class="field"><label>Nome da CTO</label><input type="text" value="${cto.nome}" onchange="editCtoNode('${cto.id}','nome',this.value)"></div>
+          <div class="field"><label>Distância do trecho (km)</label><input type="number" min="0" step="0.01" value="${cto.distanciaKm}" onchange="editCtoNode('${cto.id}','distanciaKm',parseFloat(this.value)||0)"></div>
+          <div class="field"><label>Conectores</label><input type="number" min="0" value="${cto.conectores}" onchange="editCtoNode('${cto.id}','conectores',parseFloat(this.value)||0)"></div>
+          <div class="field"><label>Fusões</label><input type="number" min="0" value="${cto.fusoes}" onchange="editCtoNode('${cto.id}','fusoes',parseFloat(this.value)||0)"></div>
+        </div>
+        <div class="field" style="max-width:220px;"><label>Emendas mecânicas</label><input type="number" min="0" value="${cto.mecanicas}" onchange="editCtoNode('${cto.id}','mecanicas',parseFloat(this.value)||0)"></div>
+
+        <div class="section-title">Splitter primário desbalanceado desta CTO</div>
+        <div class="grid g2">
+          <div class="field"><label>Divisão (TAP / Pass-through)</label>
+            <select onchange="editCtoNode('${cto.id}','divisaoPrimario',this.value)">
+              ${DIVISOES_PRIMARIO.map(d=>`<option value="${d}" ${cto.divisaoPrimario===d?'selected':''}>${d}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field"><label>Splitter secundário (saída TAP)</label>
+            <select onchange="editCtoNode('${cto.id}','splitterSecundario',this.value)">
+              ${['1x2','1x4','1x8','1x16'].map(t=>`<option value="${t}" ${cto.splitterSecundario===t?'selected':''}>${t}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="hint">TAP ${isUC?'(UC)':fmt(p1,0)+'%'} → alimenta o splitter secundário ${cto.splitterSecundario} e atende a ${cto.nome}. PASS-THROUGH ${isUC?'(UC)':fmt(p2,0)+'%'} → segue para a próxima CTO da cascata.</div>
+
+        <div class="grid g4" style="margin-top:12px;">
+          <div class="stat"><div class="l">Potência de entrada no trecho</div><div class="v" style="font-size:16px;">${fmt(r.potenciaEntradaTrecho)}<small> dBm</small></div></div>
+          <div class="stat"><div class="l">Perda do trecho</div><div class="v" style="font-size:16px;">${fmt(r.trechoLoss)}<small> dB</small></div></div>
+          <div class="stat"><div class="l">Perda splitter primário (TAP)</div><div class="v" style="font-size:16px;">${fmt(r.perdaTAP)}<small> dB</small></div></div>
+          <div class="stat"><div class="l">Perda splitter secundário</div><div class="v" style="font-size:16px;">${fmt(r.perdaSecundario)}<small> dB</small></div></div>
+        </div>
+        <div class="grid g3" style="margin-top:10px;">
+          <div class="stat"><div class="l">Perda total acumulada</div><div class="v" style="font-size:16px;">${fmt(r.perdaTotalAcumulada)}<small> dB</small></div></div>
+          <div class="stat"><div class="l">Potência na CTO</div><div class="v" style="font-size:16px;">${fmt(r.potenciaNaCTO)}<small> dBm</small></div></div>
+          <div class="stat"><div class="l">Potência de continuação (pass-through)</div><div class="v" style="font-size:16px;">${fmt(r.potenciaContinuacao)}<small> dBm</small></div></div>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-sm" onclick="addCtoNode('${cto.id}')">＋ Adicionar CTO depois desta</button>
+          <button class="btn btn-sm btn-danger" onclick="removeCtoNode('${cto.id}')">✕ Remover ${cto.nome}</button>
+        </div>
+      </div>
+    </div>`;
+  };
+
+  c.innerHTML = `
+  <div class="card" style="margin-bottom:18px;">
+    <h3>🌳 Rede Desbalanceada em Cascata <span class="tag">TAP + pass-through</span></h3>
+    <div class="tree">${treeLines || 'Nenhuma CTO cadastrada.'}</div>
+    <div class="hint">Cada CTO possui seu próprio splitter primário desbalanceado. A saída <b>TAP</b> atende a própria CTO (via splitter secundário); a saída <b>PASS-THROUGH</b> segue, através de um novo trecho de fibra, até o splitter primário da próxima CTO. A potência de cada etapa depende do que sobrou da etapa anterior — nunca é calculada como se partisse direto da OLT.</div>
+    <div class="btn-row"><button class="btn btn-primary" onclick="addCtoNode(null)">＋ Adicionar CTO ao final da cascata</button></div>
+  </div>
+
+  <div class="section-title">Resumo da cascata</div>
+  <div class="card" style="margin-bottom:18px;">
+    <table>
+      <thead><tr><th>CTO</th><th>Primário</th><th class="num">TAP</th><th class="num">Continuação</th><th>Secundário</th><th class="num">Distância</th><th class="num">Potência</th><th class="num">Margem</th><th>Status</th></tr></thead>
+      <tbody>
+        ${resultados.map(r=>{
+          const [p1,p2]=divisaoPercentuais(r.cto.divisaoPrimario); const isUC=r.cto.divisaoPrimario==='UC';
+          return `<tr>
+            <td>${r.cto.nome}</td><td>${r.cto.divisaoPrimario}</td>
+            <td class="num">${isUC?'UC':fmt(p1,0)+'%'}</td><td class="num">${isUC?'UC':fmt(p2,0)+'%'}</td>
+            <td>${r.cto.splitterSecundario}</td><td class="num">${fmt(r.cto.distanciaKm,1)} km</td>
+            <td class="num">${fmt(r.potenciaNaCTO)} dBm</td><td class="num">${fmt(Math.min(r.margemMin,r.margemMax))} dB</td>
+            <td>${statusPill(r.status)}</td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--text-faint);">Nenhuma CTO cadastrada</td></tr>'}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section-title">Configuração detalhada por CTO</div>
+  ${resultados.map(ctoCard).join('') || ''}
+
+  <div class="btn-row"><button class="btn" onclick="salvarHistorico('desbalanceada')">💾 Salvar no histórico</button><button class="btn" onclick="gerarRelatorioPDF('desbalanceada')">📄 Exportar PDF</button></div>
+  `;
+}
+function addCtoNode(afterId){
+  const node = newCtoNode('CTO '+String(unbState.ctos.length+1).padStart(2,'0'));
+  if(afterId===null){ unbState.ctos.push(node); }
+  else{
+    const idx = unbState.ctos.findIndex(x=>x.id===afterId);
+    unbState.ctos.splice(idx+1, 0, node);
+  }
+  renderDesbalanceada(document.getElementById('content'));
+}
+function removeCtoNode(id){
+  if(unbState.ctos.length<=1){ toast('É necessário manter ao menos uma CTO'); return; }
+  unbState.ctos = unbState.ctos.filter(x=>x.id!==id);
+  renderDesbalanceada(document.getElementById('content'));
+}
+function editCtoNode(id, field, value){
+  const cto = unbState.ctos.find(x=>x.id===id);
+  if(cto){ cto[field]=field==='nome'||field==='divisaoPrimario'||field==='splitterSecundario' ? value : value; cto[field]=value; renderDesbalanceada(document.getElementById('content')); }
+}
+
+
+/* ---------------- ORÇAMENTO ÓPTICO ---------------- */
+function renderOrcamento(c){
+  const s = balState;
+  const b = calcBudget({...s, txOLT:PARAMS.txOLT, rxONUtx:PARAMS.rxONUtx});
+  c.innerHTML = `
+  <div class="hint" style="margin-bottom:16px;">Este módulo consolida o orçamento óptico usando os dados atualmente informados na Rede Balanceada. Ajuste os valores na aba <a href="#" onclick="goTo('balanceada');return false;">Rede Balanceada</a>.</div>
+  <div class="card">
+    <h3>📊 Resumo do Orçamento Óptico</h3>
+    <table>
+      <tbody>
+        <tr><td>Potência TX (OLT)</td><td class="num">${fmt(b.txOLT)} dBm</td></tr>
+        <tr><td>Perdas dos componentes passivos</td><td class="num">${fmt(b.componentLoss)} dB</td></tr>
+        <tr><td>Perda da fibra (${b.wavelength} nm, ${fmt(b.distanciaKm)} km)</td><td class="num">${fmt(b.fiberLoss)} dB</td></tr>
+        <tr><td><b>Perda total da rede</b></td><td class="num"><b>${fmt(b.totalLoss)} dB</b></td></tr>
+        <tr><td><b>Potência RX estimada (ONU)</b></td><td class="num"><b>${fmt(b.potenciaONU)} dBm</b></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="section-title">Faixa de operação</div>
+  <div class="grid g4">
+    <div class="stat"><div class="l">Potência mínima (sensibilidade)</div><div class="v">${fmt(PARAMS.sensONUmin,1)}<small> dBm</small></div></div>
+    <div class="stat"><div class="l">Potência calculada</div><div class="v">${fmt(b.potenciaONU)}<small> dBm</small></div></div>
+    <div class="stat"><div class="l">Potência máxima admitida</div><div class="v">${fmt(PARAMS.sensONUmax,1)}<small> dBm</small></div></div>
+    <div class="stat"><div class="l">Margem disponível</div><div class="v">${fmt(Math.min(b.margemMin,b.margemMax))}<small> dB</small></div></div>
+  </div>
+  <div class="status-panel ${b.status}" style="margin-top:16px;">
+    <div class="st-title">STATUS: ${b.statusText}</div><div class="st-desc">${b.statusDesc}</div>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="gerarRelatorioPDF('orcamento')">🖨️ Imprimir</button>
+    <button class="btn" onclick="exportarExcel(b)">📥 Exportar Excel</button>
+    <button class="btn" onclick="exportarPDF()">📄 Exportar PDF (impressão)</button>
+  </div>
+  `;
+}
+
+function exportarExcel(b){
+  const rows = [
+    ['FTTH Calculador - Orçamento Óptico'],
+    ['Data', new Date().toLocaleDateString('pt-BR')],
+    [],
+    ['Item','Valor','Unidade'],
+    ['Potência TX (OLT)', b.txOLT, 'dBm'],
+    ['Perda componentes', b.componentLoss, 'dB'],
+    ['Perda fibra', b.fiberLoss, 'dB'],
+    ['Perda total', b.totalLoss, 'dB'],
+    ['Potência RX (ONU)', b.potenciaONU, 'dBm'],
+    ['Margem disponível', Math.min(b.margemMin,b.margemMax), 'dB'],
+    ['Status', b.statusText, ''],
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Orçamento');
+  XLSX.writeFile(wb, 'orcamento_optico_ftth.xlsx');
+  toast('Excel exportado');
+}
+function exportarPDF(){ gerarRelatorioPDF('orcamento'); }
+
+/* ---- Geração do relatório para impressão / PDF ---- */
+function nowLabel(){
+  const d = new Date();
+  return d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+}
+function reportHeader(tipoLabel){
+  return `
+    <h1>FTTH CALCULATOR</h1>
+    <div class="pr-sub">Potência e Dimensionamento de Redes Ópticas</div>
+    <div class="pr-date">Relatório gerado em ${nowLabel()}</div>
+    <h2>Tipo de rede</h2>
+    <div class="pr-block"><b>${tipoLabel}</b></div>
+  `;
+}
+function gerarRelatorioPDF(origem){
+  let html = '';
+  if(origem==='balanceada' || origem==='orcamento'){
+    const s = balState;
+    const b = calcBudget({...s, txOLT:PARAMS.txOLT, rxONUtx:PARAMS.rxONUtx});
+    html += reportHeader('Rede Balanceada');
+    html += `<h2>Parâmetros utilizados</h2>
+      <table><tbody>
+        <tr><td>Potência TX (OLT)</td><td class="num">${fmt(b.txOLT)} dBm</td></tr>
+        <tr><td>Potência TX de retorno (ONU)</td><td class="num">${fmt(PARAMS.rxONUtx)} dBm</td></tr>
+        <tr><td>Comprimento de onda</td><td class="num">${b.wavelength} nm</td></tr>
+        <tr><td>Distância da fibra</td><td class="num">${fmt(s.distanciaKm)} km</td></tr>
+      </tbody></table>
+      <h2>Perdas detalhadas</h2>
+      <table>
+        <thead><tr><th>Elemento</th><th class="num">Perda unitária</th><th class="num">Quantidade</th><th class="num">Perda total</th></tr></thead>
+        <tbody>
+          ${b.items.filter(i=>i.qtd>0).map(i=>`<tr><td>${i.nome}</td><td class="num">${fmt(i.unit)} dB</td><td class="num">${i.qtd}</td><td class="num">${fmt(i.total)} dB</td></tr>`).join('')}
+          <tr><td>Fibra óptica (${b.wavelength} nm)</td><td class="num">${fmt(attForWavelength(b.wavelength))} dB/km</td><td class="num">${fmt(s.distanciaKm)}</td><td class="num">${fmt(b.fiberLoss)} dB</td></tr>
+        </tbody>
+      </table>
+      <h2>Resultado</h2>
+      <table><tbody>
+        <tr><td>Perda total da rede</td><td class="num">${fmt(b.totalLoss)} dB</td></tr>
+        <tr><td>Potência recebida na ONU (downstream)</td><td class="num">${fmt(b.potenciaONU)} dBm</td></tr>
+        <tr><td>Potência recebida na OLT (upstream)</td><td class="num">${fmt(b.potenciaOLTrx)} dBm</td></tr>
+        <tr><td>Margem óptica</td><td class="num">${fmt(Math.min(b.margemMin,b.margemMax))} dB</td></tr>
+        <tr><td>Status</td><td class="num"><span class="pr-status">${b.statusText}</span></td></tr>
+      </tbody></table>`;
+  } else if(origem==='desbalanceada'){
+    const resultados = calcCascata(unbState.ctos);
+    html += reportHeader('Rede Desbalanceada (cascata)');
+    html += `<h2>Resumo da cascata</h2>
+      <table>
+        <thead><tr><th>CTO</th><th>Primário</th><th class="num">TAP</th><th class="num">Continuação</th><th>Secundário</th><th class="num">Distância</th><th class="num">Potência</th><th class="num">Margem</th><th>Status</th></tr></thead>
+        <tbody>
+          ${resultados.map(r=>{
+            const [p1,p2]=divisaoPercentuais(r.cto.divisaoPrimario); const isUC=r.cto.divisaoPrimario==='UC';
+            return `<tr><td>${r.cto.nome}</td><td>${r.cto.divisaoPrimario}</td><td class="num">${isUC?'UC':fmt(p1,0)+'%'}</td><td class="num">${isUC?'UC':fmt(p2,0)+'%'}</td><td>${r.cto.splitterSecundario}</td><td class="num">${fmt(r.cto.distanciaKm,1)} km</td><td class="num">${fmt(r.potenciaNaCTO)} dBm</td><td class="num">${fmt(Math.min(r.margemMin,r.margemMax))} dB</td><td class="num">${r.statusText}</td></tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+      <h2>Detalhamento por CTO</h2>
+      ${resultados.map(r=>`
+        <div class="pr-cto">
+          <h3>${r.cto.nome} — <span class="pr-status">${r.statusText}</span></h3>
+          <table><tbody>
+            <tr><td>Splitter primário / divisão</td><td class="num">${r.cto.divisaoPrimario}</td></tr>
+            <tr><td>Splitter secundário</td><td class="num">${r.cto.splitterSecundario}</td></tr>
+            <tr><td>Distância do trecho</td><td class="num">${fmt(r.cto.distanciaKm,1)} km</td></tr>
+            <tr><td>Perda do trecho</td><td class="num">${fmt(r.trechoLoss)} dB</td></tr>
+            <tr><td>Perda splitter primário (TAP)</td><td class="num">${fmt(r.perdaTAP)} dB</td></tr>
+            <tr><td>Perda splitter secundário</td><td class="num">${fmt(r.perdaSecundario)} dB</td></tr>
+            <tr><td>Perda total acumulada</td><td class="num">${fmt(r.perdaTotalAcumulada)} dB</td></tr>
+            <tr><td>Potência na CTO</td><td class="num">${fmt(r.potenciaNaCTO)} dBm</td></tr>
+            <tr><td>Potência de continuação (pass-through)</td><td class="num">${fmt(r.potenciaContinuacao)} dBm</td></tr>
+            <tr><td>Margem</td><td class="num">${fmt(Math.min(r.margemMin,r.margemMax))} dB</td></tr>
+          </tbody></table>
+        </div>`).join('')}`;
+  }
+  document.getElementById('printReport').innerHTML = html;
+  window.print();
+}
+
+/* ---------------- SPLITTERS ---------------- */
+function renderSplitters(c){
+  const sp = PARAMS.splitters;
+  c.innerHTML = `
+  <div class="card">
+    <h3>🔀 Perdas de Inserção por Splitter <span class="tag">editável</span></h3>
+    <table>
+      <thead><tr><th>Tipo</th><th class="num">Perda de inserção (dB)</th></tr></thead>
+      <tbody>
+        ${Object.keys(sp).map(k=>`<tr><td>Splitter ${k}</td><td class="num"><input type="number" step="0.01" style="width:110px;text-align:right;" value="${sp[k]}" onchange="setSplitter('${k}',this.value)"></td></tr>`).join('')}
+      </tbody>
+    </table>
+    <div class="hint">Valores padrão de fábrica (ITU-T G.671). Estes valores são a <b>perda teórica</b>; quando o fabricante do splitter informar perda diferente, atualize aqui para refletir a <b>perda real de campo</b>.</div>
+  </div>`;
+}
+function setSplitter(k,v){ PARAMS.splitters[k]=parseFloat(v)||0; saveParams(PARAMS); toast('Splitter atualizado'); }
+
+/* ---------------- PARÂMETROS ---------------- */
+function renderParametros(c){
+  const p = PARAMS;
+  c.innerHTML = `
+  <div class="grid g2">
+    <div class="card">
+      <h3>📡 Atenuação da Fibra</h3>
+      <div class="field"><label>1310 nm (dB/km)</label><input type="number" step="0.001" id="p_att1310" value="${p.att1310}"></div>
+      <div class="field"><label>1490 nm (dB/km)</label><input type="number" step="0.001" id="p_att1490" value="${p.att1490}"></div>
+      <div class="field"><label>1550 nm (dB/km)</label><input type="number" step="0.001" id="p_att1550" value="${p.att1550}"></div>
+    </div>
+    <div class="card">
+      <h3>🔧 Perdas de Componentes</h3>
+      <div class="field"><label>Conector (dB)</label><input type="number" step="0.01" id="p_conector" value="${p.lossConector}"></div>
+      <div class="field"><label>Emenda por fusão (dB)</label><input type="number" step="0.01" id="p_fusao" value="${p.lossFusao}"></div>
+      <div class="field"><label>Emenda mecânica (dB)</label><input type="number" step="0.01" id="p_mecanica" value="${p.lossMecanica}"></div>
+    </div>
+    <div class="card">
+      <h3>💡 Potência dos Equipamentos</h3>
+      <div class="field"><label>Potência TX da OLT (dBm)</label><input type="number" step="0.01" id="p_tx" value="${p.txOLT}"></div>
+      <div class="field"><label>Potência TX de retorno da ONU (dBm)</label><input type="number" step="0.01" id="p_rx" value="${p.rxONUtx}"></div>
+      <div class="field"><label>Sensibilidade mínima ONU (dBm)</label><input type="number" step="0.01" id="p_sensmin" value="${p.sensONUmin}"></div>
+      <div class="field"><label>Potência máxima de entrada ONU (dBm)</label><input type="number" step="0.01" id="p_sensmax" value="${p.sensONUmax}"></div>
+      <div class="field"><label>Margem de segurança (dB)</label><input type="number" step="0.01" id="p_margem" value="${p.margemSeguranca}"></div>
+    </div>
+    <div class="card">
+      <h3>🧾 Limites da Fórmula Original (Planilha)</h3>
+      <div class="row"><div class="field"><label>Downstream OK até (dB)</label><input type="number" step="0.1" id="p_dok" value="${p.limiteDownOK}"></div>
+      <div class="field"><label>Downstream Atenção até (dB)</label><input type="number" step="0.1" id="p_dwarn" value="${p.limiteDownWarn}"></div></div>
+      <div class="row"><div class="field"><label>Upstream OK até (dB)</label><input type="number" step="0.1" id="p_uok" value="${p.limiteUpOK}"></div>
+      <div class="field"><label>Upstream Atenção até (dB)</label><input type="number" step="0.1" id="p_uwarn" value="${p.limiteUpWarn}"></div></div>
+    </div>
+  </div>
+  <div class="section-title">Splitter Primário Desbalanceado — Perda por Perna</div>
+  <div class="card">
+    <p class="hint" style="margin-top:0;">Valores de perda de inserção (dB) das saídas TAP (atende a CTO) e PASS-THROUGH (segue para a próxima CTO da cascata), já pré-carregados conforme a tabela do fabricante. Edite livremente se o seu fornecedor informar valores diferentes. A opção "UC" fica zerada até você preencher com o valor específico do seu caso.</p>
+    <table>
+      <thead><tr><th>Divisão</th><th class="num">Perda TAP (dB)</th><th class="num">Perda Pass-through (dB)</th></tr></thead>
+      <tbody>
+        ${DIVISOES_PRIMARIO.map(d=>`<tr>
+          <td>${d}</td>
+          <td class="num"><input type="number" step="0.01" style="width:100px;text-align:right;" value="${p.perdaPrimario[d].p1}" onchange="setPerdaPrimario('${d}','p1',this.value)"></td>
+          <td class="num"><input type="number" step="0.01" style="width:100px;text-align:right;" value="${p.perdaPrimario[d].p2}" onchange="setPerdaPrimario('${d}','p2',this.value)"></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="salvarParametros()">💾 Salvar parâmetros</button>
+    <button class="btn btn-danger" onclick="resetarParametros()">↺ Restaurar padrão da planilha</button>
+  </div>
+  `;
+}
+function setPerdaPrimario(divisao, campo, valor){
+  PARAMS.perdaPrimario[divisao][campo] = parseFloat(valor)||0;
+  saveParams(PARAMS); toast('Perda do splitter primário atualizada');
+}
+function salvarParametros(){
+  const g=id=>parseFloat(document.getElementById(id).value);
+  PARAMS.att1310=g('p_att1310'); PARAMS.att1490=g('p_att1490'); PARAMS.att1550=g('p_att1550');
+  PARAMS.lossConector=g('p_conector'); PARAMS.lossFusao=g('p_fusao'); PARAMS.lossMecanica=g('p_mecanica');
+  PARAMS.txOLT=g('p_tx'); PARAMS.rxONUtx=g('p_rx'); PARAMS.sensONUmin=g('p_sensmin'); PARAMS.sensONUmax=g('p_sensmax'); PARAMS.margemSeguranca=g('p_margem');
+  PARAMS.limiteDownOK=g('p_dok'); PARAMS.limiteDownWarn=g('p_dwarn'); PARAMS.limiteUpOK=g('p_uok'); PARAMS.limiteUpWarn=g('p_uwarn');
+  saveParams(PARAMS); toast('Parâmetros salvos');
+}
+function resetarParametros(){ PARAMS = JSON.parse(JSON.stringify(DEFAULT_PARAMS)); saveParams(PARAMS); renderParametros(document.getElementById('content')); toast('Parâmetros restaurados'); }
+
+/* ---------------- HISTÓRICO ---------------- */
+function salvarHistorico(tipo){
+  const nome = prompt('Nome do projeto:', tipo==='balanceada' ? 'FTTH - Rede Balanceada' : 'FTTH - Rede Desbalanceada');
+  if(!nome) return;
+  const hist = loadHistory();
+  let record;
+  if(tipo==='balanceada'){
+    const b = calcBudget({...balState, txOLT:PARAMS.txOLT, rxONUtx:PARAMS.rxONUtx});
+    record = { id:uid(), nome, tipo:'Balanceada', data:new Date().toISOString(), input:balState, resultado:{ potenciaONU:b.potenciaONU, totalLoss:b.totalLoss, status:b.statusText } };
+  } else {
+    record = { id:uid(), nome, tipo:'Desbalanceada', data:new Date().toISOString(), input:unbState, resultado:{ ctos: unbState.ctos.length } };
+  }
+  hist.unshift(record); saveHistory(hist); toast('Cálculo salvo no histórico');
+  if(CURRENT!=='historico') goTo('historico'); else renderHistorico(document.getElementById('content'));
+}
+function renderHistorico(c){
+  const hist = loadHistory();
+  if(hist.length===0){ c.innerHTML = `<div class="card"><div class="empty"><div class="ic">🕘</div>Nenhum cálculo salvo ainda.<br>Salve um cálculo nas abas Rede Balanceada ou Desbalanceada.</div></div>`; return; }
+  c.innerHTML = `<div class="card"><table>
+    <thead><tr><th>Projeto</th><th>Tipo</th><th>Data</th><th>Resultado</th><th>Ações</th></tr></thead>
+    <tbody>
+      ${hist.map(h=>`<tr>
+        <td>${h.nome}</td><td>${h.tipo}</td><td>${new Date(h.data).toLocaleString('pt-BR')}</td>
+        <td>${h.tipo==='Balanceada' ? fmt(h.resultado.potenciaONU)+' dBm — '+h.resultado.status : h.resultado.ctos+' CTO(s) em cascata'}</td>
+        <td style="white-space:nowrap;">
+          <button class="btn btn-sm" onclick="abrirHistorico('${h.id}')">Abrir</button>
+          <button class="btn btn-sm" onclick="duplicarHistorico('${h.id}')">Duplicar</button>
+          <button class="btn btn-sm btn-danger" onclick="excluirHistorico('${h.id}')">Excluir</button>
+        </td>
+      </tr>`).join('')}
+    </tbody>
+  </table></div>`;
+}
+function abrirHistorico(id){
+  const h = loadHistory().find(x=>x.id===id); if(!h) return;
+  if(h.tipo==='Balanceada'){ balState = h.input; goTo('balanceada'); } else { unbState = h.input; goTo('desbalanceada'); }
+}
+function duplicarHistorico(id){
+  const hist = loadHistory(); const h = hist.find(x=>x.id===id); if(!h) return;
+  const copy = JSON.parse(JSON.stringify(h)); copy.id = uid(); copy.nome = h.nome + ' (cópia)'; copy.data = new Date().toISOString();
+  hist.unshift(copy); saveHistory(hist); renderHistorico(document.getElementById('content')); toast('Cálculo duplicado');
+}
+function excluirHistorico(id){
+  if(!confirm('Excluir este cálculo do histórico?')) return;
+  saveHistory(loadHistory().filter(x=>x.id!==id)); renderHistorico(document.getElementById('content'));
+}
+
+/* ---------------- SOBRE ---------------- */
+function renderSobre(c){
+  c.innerHTML = `
+  <div class="card">
+    <h3>ℹ️ Sobre o FTTH Calculador</h3>
+    <p style="color:var(--text-dim);font-size:13.5px;line-height:1.7;">
+      Ferramenta web para cálculo e dimensionamento de potência óptica em redes FTTH, desenvolvida a partir da
+      planilha "Cálculo de Potência Rede Balanceada FTTH". Toda a lógica de perdas (conectores, fusões, emendas
+      mecânicas e splitters) e a fórmula original de verificação da planilha foram preservadas e podem ser
+      auditadas na aba Rede Balanceada.
+    </p>
+    <p style="color:var(--text-dim);font-size:13.5px;line-height:1.7;">
+      100% local: os cálculos rodam inteiramente no navegador, sem backend e sem envio de dados para nenhum
+      servidor. O histórico é salvo no armazenamento local do próprio navegador (localStorage).
+    </p>
+    <div class="section-title">Roadmap de próximos módulos</div>
+    <p style="color:var(--text-dim);font-size:13.5px;line-height:1.7;">
+      OTDR · Power Meter · Cálculo de enlace · Banco de equipamentos · Biblioteca de componentes · Projetos FTTH completos.
+    </p>
+  </div>`;
+}
+
+/* ---------------- boot ---------------- */
+renderNav();
+render();
+</script>
+</body>
+</html>
